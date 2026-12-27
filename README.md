@@ -1,19 +1,64 @@
-# Library Management System
+<div align="center">
 
-[![CI](https://github.com/1001adrian/library-system/actions/workflows/ci.yml/badge.svg)](https://github.com/1001adrian/library-system/actions/workflows/ci.yml)
+# 📚 Library System
 
-> **About this project:** This is a teaching/study project created in December 2026
-> as portfolio material. It is based on topics commonly taught in Brazilian
-> programming courses and on subjects I teach (web programming, REST APIs,
-> relational databases and C# for beginners). It is not production software,
-> has no clients, and was not developed over months. Every evolution described
-> below — the initial version, the Object Calisthenics refactor, and the
-> robustness + Domain-Driven Design expansion — happened in December 2026 as
-> study work.
+### Catalog, loans, due dates and late fines — a lending domain modeled properly.
 
-A small library lending system in pure Python standard library (`sqlite3`):
-catalog, members, loans with due dates and late fines, search, reports, schema
-migration, and a validated CLI. No third-party dependencies.
+[![CI](https://github.com/1001adrian/library-system/actions/workflows/ci.yml/badge.svg)](https://github.com/1001adrian/library-system/actions/workflows/ci.yml) ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white) ![53 tests](https://img.shields.io/badge/tests-53%20passing-brightgreen) ![Zero dependencies](https://img.shields.io/badge/dependencies-none%20(stdlib%20only)-blue) ![DDD + Object Calisthenics](https://img.shields.io/badge/design-DDD%20%2B%20Object%20Calisthenics-purple)
+
+</div>
+
+A library is a deceptively rich domain: books go out, come back late, accrue
+fines, and every rule has an edge case. This system models all of it —
+**catalog, members, loans with configurable periods, overdue reports with
+accrued fines, accent-insensitive search and versioned schema migration** —
+in pure Python standard library over SQLite, with a validated CLI that never
+answers with a traceback. **53 tests** and CI on every push keep the rules
+honest.
+
+**✨ Highlights**
+
+- 📅 **Deterministic time** — an injectable clock (`--today` / `ManualClock`)
+  makes due dates, overdue reports and fines exact in tests and demos
+- 💸 **Fines computed, stored, reported** — R$ 1.50 per overdue day, returning
+  on the due date is on time
+- 🔎 **Search that speaks Portuguese** — `MEMÓRIAS` finds `Memórias Póstumas`;
+  `%` and `_` are literal characters, not SQL wildcards
+- 🗄️ **Schema that evolves** — versioned database with automatic migration
+  from the original v1 layout
+- 🧱 **DDD + Object Calisthenics** — aggregates protect the lending invariants;
+  repositories keep SQL out of the domain
+
+## 🏗️ Architecture
+
+```mermaid
+flowchart TD
+    CLI["Interface — validated CLI<br/>exit 2 usage · exit 1 domain error"] --> Services["Application services<br/>CatalogService · LendingService · ReportService"]
+    Services --> Domain["Domain — Book · Member · Loan aggregate<br/>Money · LoanPeriod · value objects"]
+    Services --> Repos["Repositories<br/>SqliteBookRepository · SqliteMemberRepository · SqliteLoanRepository"]
+    Repos --> DB[("SQLite — versioned schema<br/>automatic migration")]
+```
+
+## ⚡ Try it in 30 seconds
+
+```bash
+python3 library.py --database demo.db --today 2026-12-27 add-book "Dom Casmurro" "Machado de Assis"
+python3 library.py --database demo.db add-member "Ana"
+python3 library.py --database demo.db --today 2026-12-27 loan 1 1 --days 7
+python3 library.py --database demo.db --today 2027-01-05 report overdue
+python3 -m unittest discover -v
+```
+
+> **📌 About this project — proudly, and honestly.** Built in **December
+> 2026** as a teaching/study project and portfolio piece, drawing on subjects
+> I teach (web programming, REST APIs, relational databases, C# for
+> beginners). It is not production software, has no clients, and was not
+> developed over months — the initial version, the Object Calisthenics
+> refactor and the DDD expansion all happened in that same month, as study
+> work. The point is the engineering on display: read the code and judge the
+> design, the tests and the trade-offs for yourself.
+
+---
 
 ## Features
 
