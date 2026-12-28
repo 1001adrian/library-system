@@ -90,9 +90,8 @@ def captured_display(displayable):
 def run_cli(arguments):
     standard_output = io.StringIO()
     standard_error = io.StringIO()
-    with contextlib.redirect_stdout(standard_output):
-        with contextlib.redirect_stderr(standard_error):
-            exit_code = main(["library.py"] + arguments)
+    with contextlib.redirect_stdout(standard_output), contextlib.redirect_stderr(standard_error):
+        exit_code = main(["library.py"] + arguments)
     return exit_code, standard_output.getvalue(), standard_error.getvalue()
 
 
