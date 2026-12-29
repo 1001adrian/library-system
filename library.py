@@ -1,6 +1,7 @@
 import pathlib
 import sqlite3
 import sys
+import unicodedata
 from datetime import date, datetime, timedelta
 
 CURRENT_SCHEMA_VERSION = 2
@@ -10,6 +11,10 @@ DEFAULT_REPORT_LIMIT = 10
 MAX_REPORT_LIMIT = 100
 FINE_CENTS_PER_DAY = 150
 MAX_TEXT_LENGTH = 200
+MAX_IDENTIFIER_VALUE = 9223372036854775807
+MAX_WHOLE_NUMBER_DIGITS = 19
+UNSAFE_CHARACTER_CATEGORIES = ("Cc", "Zl", "Zp")
+BIDI_CONTROL_CHARACTERS = "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
 
 INSERT_BOOK_STATEMENT = "INSERT INTO books(title, author) VALUES (?, ?)"
 INSERT_MEMBER_STATEMENT = "INSERT INTO members(name) VALUES (?)"
@@ -118,10 +123,39 @@ def load_schema():
 
 
 def parse_whole_number(text, label):
-    digits = text.lstrip("-")
-    if not digits.isdigit():
+    if not isinstance(text, str):
         raise InvalidInput(f"{label} must be a whole number")
-    return int(text)
+    digits = text[1:] if text.startswith("-") else text
+    if not digits or not digits.isascii() or not digits.isdigit():
+        raise InvalidInput(f"{label} must be a whole number")
+    significant_digits = digits.lstrip("0") or "0"
+    if len(significant_digits) > MAX_WHOLE_NUMBER_DIGITS:
+        raise InvalidInput(f"{label} must be a whole number")
+    value = int(significant_digits)
+    if text.startswith("-"):
+        return -value
+    return value
+
+
+def is_unsafe_character(character):
+    if character in BIDI_CONTROL_CHARACTERS:
+        return True
+    category = unicodedata.category(character)
+    return category in UNSAFE_CHARACTER_CATEGORIES
+
+
+def contains_unsafe_characters(text):
+    return any(is_unsafe_character(character) for character in text)
+
+
+def safe_for_terminal(text):
+    characters = []
+    for character in text:
+        if is_unsafe_character(character):
+            characters.append("\ufffd")
+        else:
+            characters.append(character)
+    return "".join(characters)
 
 
 class LibraryError(ValueError):
@@ -171,7 +205,7 @@ class LineParts:
 
     def add(self, part):
         parts = self._parts
-        parts.append(part)
+        parts.append(safe_for_terminal(part))
 
     def add_separator(self):
         self.add("-")
@@ -196,6 +230,10 @@ class TextValue:
         stripped_text = text.strip()
         if not stripped_text:
             raise InvalidInput(f"{label} must not be blank")
+        if contains_unsafe_characters(stripped_text):
+            raise InvalidInput(
+                f"{label} must not contain control characters"
+            )
         if len(stripped_text) > MAX_TEXT_LENGTH:
             raise InvalidInput(
                 f"{label} must be at most {MAX_TEXT_LENGTH} characters"
@@ -246,6 +284,8 @@ class Identifier:
             raise InvalidInput(f"{label} must be a whole number")
         if number <= 0:
             raise InvalidInput(f"{label} must be positive")
+        if number > MAX_IDENTIFIER_VALUE:
+            raise InvalidInput(f"{label} is too large")
         self._number = number
 
     @classmethod
@@ -509,7 +549,10 @@ class LoanDate:
 
     def shifted(self, days):
         value = self._value
-        shifted_value = value + timedelta(days=days)
+        try:
+            shifted_value = value + timedelta(days=days)
+        except OverflowError:
+            raise InvalidInput("date is out of range") from None
         return LoanDate(shifted_value)
 
     def days_until(self, other):
@@ -1744,7 +1787,8 @@ def run(arguments):
 
 
 def print_error(error):
-    print(f"error: {error}", file=sys.stderr)
+    message = safe_for_terminal(str(error))
+    print(f"error: {message}", file=sys.stderr)
 
 
 def main(command_line_arguments):
@@ -1759,7 +1803,8 @@ def main(command_line_arguments):
         print_error(error)
         return 1
     except sqlite3.Error as error:
-        print(f"error: database error: {error}", file=sys.stderr)
+        message = safe_for_terminal(str(error))
+        print(f"error: database error: {message}", file=sys.stderr)
         return 1
 
 

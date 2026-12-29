@@ -109,6 +109,22 @@ class TestValueObjects(unittest.TestCase):
         with self.assertRaises(InvalidInput):
             Title(42)
 
+    def test_control_characters_are_rejected(self):
+        poisoned = (
+            "Evil\x1b[2JTitle",
+            "First line\nFAKE LINE",
+            "Tabbed\tTitle",
+            "Reversed\u202eTitle",
+        )
+        for value_object in (Title, Author, MemberName, SearchTerm):
+            for text in poisoned:
+                with self.assertRaises(InvalidInput):
+                    value_object(text)
+
+    def test_legitimate_punctuation_and_accents_are_accepted(self):
+        title = Title("Memórias Póstumas — edição d'autor")
+        self.assertEqual(title, Title("Memórias Póstumas — edição d'autor"))
+
     def test_non_positive_identifier_is_rejected(self):
         with self.assertRaises(InvalidInput):
             BookIdentifier(0)
@@ -123,6 +139,24 @@ class TestValueObjects(unittest.TestCase):
         for text in ("abc", "1.5", "", "1_0"):
             with self.assertRaises(InvalidInput):
                 BookIdentifier.from_text(text)
+
+    def test_oversized_and_malformed_numbers_are_rejected(self):
+        malformed = ("--1", "²", "9" * 5000, "9223372036854775808")
+        for text in malformed:
+            with self.assertRaises(InvalidInput):
+                BookIdentifier.from_text(text)
+        with self.assertRaises(InvalidInput):
+            BookIdentifier(9223372036854775808)
+        with self.assertRaises(InvalidInput):
+            LoanPeriod.from_text("9" * 5000)
+        with self.assertRaises(InvalidInput):
+            ReportLimit.from_text("--1")
+        padded = BookIdentifier.from_text("0" * 5000 + "1")
+        self.assertEqual(padded, BookIdentifier(1))
+
+    def test_largest_sqlite_identifier_is_accepted(self):
+        identifier = BookIdentifier.from_text("9223372036854775807")
+        self.assertEqual(identifier, BookIdentifier(9223372036854775807))
 
     def test_loan_period_bounds(self):
         with self.assertRaises(InvalidInput):
@@ -156,6 +190,11 @@ class TestValueObjects(unittest.TestCase):
         for text in invalid_dates:
             with self.assertRaises(InvalidInput):
                 LoanDate.from_text(text)
+
+    def test_shifting_past_last_date_is_rejected(self):
+        last_day = LoanDate.from_text("9999-12-31")
+        with self.assertRaises(InvalidInput):
+            last_day.shifted(14)
 
     def test_loan_date_arithmetic(self):
         start = LoanDate.from_text("2026-12-27")
@@ -665,6 +704,32 @@ class TestCommandLine(unittest.TestCase):
             self.assertTrue(error.startswith("error: "), arguments)
             self.assertIn("usage:", error)
             self.assertNotIn("Traceback", error)
+
+    def test_poisoned_text_and_oversized_ids_never_traceback(self):
+        exit_code, _output, error = self.cli(
+            "add-book", "Evil\x1b[2J\nFAKE LINE", "Author"
+        )
+        self.assertEqual(exit_code, 2)
+        self.assertNotIn("\x1b", error)
+        self.assertNotIn("Traceback", error)
+        exit_code, output, error = self.cli("list-books")
+        self.assertEqual((exit_code, output), (0, "no books found\n"))
+        exit_code, _output, error = run_cli(["evil\x1b[2Jcommand"])
+        self.assertEqual(exit_code, 2)
+        self.assertNotIn("\x1b", error)
+        for identifier in ("99999999999999999999999", "9" * 5000, "--1"):
+            exit_code, _output, error = self.cli("loan", identifier, "1")
+            self.assertEqual(exit_code, 2, identifier)
+            self.assertNotIn("Traceback", error)
+
+    def test_largest_identifier_is_a_domain_error_not_a_crash(self):
+        self.cli("add-member", "Ana")
+        exit_code, _output, error = self.cli(
+            "loan", "9223372036854775807", "1"
+        )
+        self.assertEqual(exit_code, 1)
+        self.assertIn("book not found: 9223372036854775807", error)
+        self.assertNotIn("Traceback", error)
 
     def test_domain_errors_exit_with_one_without_usage(self):
         self.cli("add-book", "Dom Casmurro", "Machado de Assis")

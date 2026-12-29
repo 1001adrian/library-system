@@ -4,7 +4,7 @@
 
 ### Catalog, loans, due dates and late fines — a lending domain modeled properly.
 
-[![CI](https://github.com/1001adrian/library-system/actions/workflows/ci.yml/badge.svg)](https://github.com/1001adrian/library-system/actions/workflows/ci.yml) ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white) ![53 tests](https://img.shields.io/badge/tests-53%20passing-brightgreen) ![Zero dependencies](https://img.shields.io/badge/dependencies-none%20(stdlib%20only)-blue) ![DDD + Object Calisthenics](https://img.shields.io/badge/design-DDD%20%2B%20Object%20Calisthenics-purple)
+[![CI](https://github.com/1001adrian/library-system/actions/workflows/ci.yml/badge.svg)](https://github.com/1001adrian/library-system/actions/workflows/ci.yml) ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white) ![60 tests](https://img.shields.io/badge/tests-60%20passing-brightgreen) ![Zero dependencies](https://img.shields.io/badge/dependencies-none%20(stdlib%20only)-blue) ![DDD + Object Calisthenics](https://img.shields.io/badge/design-DDD%20%2B%20Object%20Calisthenics-purple)
 
 </div>
 
@@ -13,7 +13,7 @@ fines, and every rule has an edge case. This system models all of it —
 **catalog, members, loans with configurable periods, overdue reports with
 accrued fines, accent-insensitive search and versioned schema migration** —
 in pure Python standard library over SQLite, with a validated CLI that never
-answers with a traceback. **53 tests** and CI on every push keep the rules
+answers with a traceback. **60 tests** and CI on every push keep the rules
 honest.
 
 **✨ Highlights**
@@ -120,8 +120,11 @@ python3 library.py --database demo.db report availability
 | `help` / `--help` | Print usage |
 
 Validation rules: titles, authors, member names and search terms must be
-non-blank text up to 200 characters; identifiers must be positive whole
-numbers; dates must be real calendar dates in `YYYY-MM-DD` form; the due date
+non-blank text up to 200 characters without control characters (so a stored
+title can never inject terminal escape sequences or fake output lines);
+identifiers must be positive whole numbers within SQLite's integer range, and
+oversized or malformed numbers are usage errors, never tracebacks; dates must
+be real calendar dates in `YYYY-MM-DD` form; the due date
 must be after the loan date; a return date before the loan date is rejected
 and the loan stays open. Loaning an unavailable book, loaning to/from unknown
 identifiers, and returning a book with no open loan are domain errors.
@@ -289,7 +292,7 @@ aggregate queries, not one query per book.
 python3 -m unittest -v
 ```
 
-53 tests, standard library only, covering: value-object validation and
+60 tests, standard library only, covering: value-object validation and
 equality, entity identity, aggregate invariants, lending rules (default/custom
 period, explicit due date, unavailable book, unknown book/member, on-time and
 late returns with exact fines, return before loan date), search (title,
